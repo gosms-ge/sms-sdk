@@ -1,0 +1,37 @@
+{
+    "name": "gosms-ge/sms-sdk",
+    "description": "Official PHP SDK for GoSMS.ge SMS Gateway API",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["sms", "gosms", "georgia", "otp", "api", "sdk"],
+    "homepage": "https://gosms.ge",
+    "require": {
+        "php": ">=7.4",
+        "psr/http-client": "^1.0",
+        "psr/http-factory": "^1.0",
+        "php-http/discovery": "^1.15"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.5 || ^10.0",
+        "php-http/mock-client": "^1.5",
+        "nyholm/psr7": "^1.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "GoSmsGe\\SmsSDK\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "GoSmsGe\\SmsSDK\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
