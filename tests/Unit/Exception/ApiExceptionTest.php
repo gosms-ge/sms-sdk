@@ -39,7 +39,7 @@ class ApiExceptionTest extends TestCase
     /**
      * @return array<string, array{int, class-string<ApiException>}>
      */
-    public function errorCodeProvider(): array
+    public static function errorCodeProvider(): array
     {
         return [
             'Invalid API key (100)'          => [100, InvalidApiKeyException::class],

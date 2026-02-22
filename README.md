@@ -1,5 +1,9 @@
 # GoSMS.ge PHP SDK
 
+[![Tests](https://github.com/gosms-ge/sms-sdk/actions/workflows/tests.yml/badge.svg)](https://github.com/gosms-ge/sms-sdk/actions/workflows/tests.yml)
+[![Latest Stable Version](https://poser.pugx.org/gosms-ge/sms-sdk/v/stable)](https://packagist.org/packages/gosms-ge/sms-sdk)
+[![License](https://poser.pugx.org/gosms-ge/sms-sdk/license)](https://packagist.org/packages/gosms-ge/sms-sdk)
+
 Official PHP SDK for the [GoSMS.ge](https://gosms.ge) SMS Gateway API.
 
 ## Requirements
