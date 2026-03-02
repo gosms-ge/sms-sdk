@@ -10,6 +10,7 @@ use GoSmsGe\SmsSDK\HttpClient\HttpClientFactory;
 use GoSmsGe\SmsSDK\Response\BalanceResponse;
 use GoSmsGe\SmsSDK\Response\CheckSmsResponse;
 use GoSmsGe\SmsSDK\Response\CreateSenderResponse;
+use GoSmsGe\SmsSDK\Response\RateLimitInfo;
 use GoSmsGe\SmsSDK\Response\SendBulkSmsResponse;
 use GoSmsGe\SmsSDK\Response\SendOtpResponse;
 use GoSmsGe\SmsSDK\Response\SendSmsResponse;
@@ -55,7 +56,7 @@ final class GoSmsClient
      */
     public function sendSms(string $from, string $to, string $text, bool $urgent = false): SendSmsResponse
     {
-        $data = $this->post('/api/sendsms', [
+        $result = $this->post('/api/sendsms', [
             'api_key' => $this->config->getApiKey(),
             'from'    => $from,
             'to'      => $to,
@@ -63,7 +64,7 @@ final class GoSmsClient
             'urgent'  => $urgent,
         ]);
 
-        return SendSmsResponse::fromArray($data);
+        return SendSmsResponse::fromArray($result['data']);
     }
 
     /**
@@ -92,9 +93,9 @@ final class GoSmsClient
             $payload['noSmsNumber'] = $noSmsNumber;
         }
 
-        $data = $this->post('/api/sendbulk', $payload);
+        $result = $this->post('/api/sendbulk', $payload);
 
-        return SendBulkSmsResponse::fromArray($data);
+        return SendBulkSmsResponse::fromArray($result['data']);
     }
 
     /**
@@ -105,12 +106,12 @@ final class GoSmsClient
      */
     public function checkSms(int $messageId): CheckSmsResponse
     {
-        $data = $this->get('/api/checksms', [
+        $result = $this->get('/api/checksms', [
             'api_key'   => $this->config->getApiKey(),
             'messageId' => $messageId,
         ]);
 
-        return CheckSmsResponse::fromArray($data);
+        return CheckSmsResponse::fromArray($result['data']);
     }
 
     /**
@@ -121,11 +122,11 @@ final class GoSmsClient
      */
     public function getBalance(): BalanceResponse
     {
-        $data = $this->get('/api/sms-balance', [
+        $result = $this->get('/api/sms-balance', [
             'api_key' => $this->config->getApiKey(),
         ]);
 
-        return BalanceResponse::fromArray($data);
+        return BalanceResponse::fromArray($result['data']);
     }
 
     /**
@@ -136,12 +137,15 @@ final class GoSmsClient
      */
     public function sendOtp(string $phone): SendOtpResponse
     {
-        $data = $this->post('/api/otp/send', [
+        $result = $this->post('/api/otp/send', [
             'api_key' => $this->config->getApiKey(),
             'phone'   => $phone,
         ]);
 
-        return SendOtpResponse::fromArray($data);
+        $response = SendOtpResponse::fromArray($result['data']);
+        $response->rateLimitInfo = RateLimitInfo::fromHeaders($result['headers']);
+
+        return $response;
     }
 
     /**
@@ -156,14 +160,17 @@ final class GoSmsClient
      */
     public function verifyOtp(string $phone, string $hash, string $code): VerifyOtpResponse
     {
-        $data = $this->post('/api/otp/verify', [
+        $result = $this->post('/api/otp/verify', [
             'api_key' => $this->config->getApiKey(),
             'phone'   => $phone,
             'hash'    => $hash,
             'code'    => $code,
         ]);
 
-        return VerifyOtpResponse::fromArray($data);
+        $response = VerifyOtpResponse::fromArray($result['data']);
+        $response->rateLimitInfo = RateLimitInfo::fromHeaders($result['headers']);
+
+        return $response;
     }
 
     /**
@@ -174,17 +181,17 @@ final class GoSmsClient
      */
     public function createSender(string $name): CreateSenderResponse
     {
-        $data = $this->post('/api/sender', [
+        $result = $this->post('/api/sender', [
             'api_key' => $this->config->getApiKey(),
             'name'    => $name,
         ]);
 
-        return CreateSenderResponse::fromArray($data);
+        return CreateSenderResponse::fromArray($result['data']);
     }
 
     /**
      * @param array<string, mixed> $payload
-     * @return array<string, mixed>
+     * @return array{data: array<string, mixed>, headers: array<string, string|null>}
      */
     private function post(string $path, array $payload): array
     {
@@ -202,7 +209,7 @@ final class GoSmsClient
 
     /**
      * @param array<string, mixed> $params
-     * @return array<string, mixed>
+     * @return array{data: array<string, mixed>, headers: array<string, string|null>}
      */
     private function get(string $path, array $params): array
     {
@@ -218,7 +225,7 @@ final class GoSmsClient
     /**
      * Execute the HTTP request, decode the JSON response, and handle errors.
      *
-     * @return array<string, mixed>
+     * @return array{data: array<string, mixed>, headers: array<string, string|null>}
      * @throws ApiException When the API returns an errorCode
      * @throws NetworkException On transport or JSON decode failure
      */
@@ -239,13 +246,23 @@ final class GoSmsClient
             );
         }
 
+        $headers = [
+            'X-RateLimit-Limit'     => $response->getHeaderLine('X-RateLimit-Limit') ?: null,
+            'X-RateLimit-Remaining' => $response->getHeaderLine('X-RateLimit-Remaining') ?: null,
+            'Retry-After'           => $response->getHeaderLine('Retry-After') ?: null,
+        ];
+
         if (isset($data['errorCode'])) {
-            throw ApiException::fromErrorCode(
+            $exception = ApiException::fromErrorCode(
                 (int) $data['errorCode'],
                 (string) ($data['message'] ?? 'Unknown error')
             );
+            if ($headers['Retry-After'] !== null) {
+                $exception->setRetryAfter((int) $headers['Retry-After']);
+            }
+            throw $exception;
         }
 
-        return $data;
+        return ['data' => $data, 'headers' => $headers];
     }
 }

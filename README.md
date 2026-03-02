@@ -111,6 +111,12 @@ $response = $client->sendOtp('995555123456');
 
 $response->hash;    // "abc123..." — save this for verification
 $response->balance; // 4999
+
+// Rate limit info
+if ($response->rateLimitInfo) {
+    echo $response->rateLimitInfo->remaining; // 9
+    echo $response->rateLimitInfo->limit;     // 10
+}
 ```
 
 ### Verify OTP
@@ -122,6 +128,11 @@ if ($response->verify) {
     echo 'OTP verified!';
 } else {
     echo 'Wrong code';
+}
+
+// Rate limit info
+if ($response->rateLimitInfo) {
+    echo $response->rateLimitInfo->remaining; // 8
 }
 ```
 
@@ -158,6 +169,23 @@ try {
     echo $e->getErrorMessage(); // string
 } catch (NetworkException $e) {
     // Transport failure or invalid JSON response
+}
+```
+
+### Rate Limit Errors
+
+When OTP rate limits are exceeded, the exception includes `retryAfter` (seconds until lockout expires):
+
+```php
+use GoSmsGe\SmsSDK\Exception\TooManyRequestsException;
+use GoSmsGe\SmsSDK\Exception\AccountLockedException;
+
+try {
+    $response = $client->sendOtp('995555123456');
+} catch (TooManyRequestsException $e) {
+    echo 'Too many attempts. Retry after ' . $e->getRetryAfter() . 's';
+} catch (AccountLockedException $e) {
+    echo 'Account locked. Retry after ' . $e->getRetryAfter() . 's';
 }
 ```
 

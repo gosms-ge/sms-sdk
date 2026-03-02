@@ -30,6 +30,9 @@ final class SendOtpResponse
     /** @var int */
     public $smsCharacters;
 
+    /** @var RateLimitInfo|null */
+    public $rateLimitInfo;
+
     /**
      * @param array<string, mixed> $data
      */

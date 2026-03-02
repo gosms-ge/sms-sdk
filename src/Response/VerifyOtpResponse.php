@@ -12,6 +12,9 @@ final class VerifyOtpResponse
     /** @var bool */
     public $verify;
 
+    /** @var RateLimitInfo|null */
+    public $rateLimitInfo;
+
     /**
      * @param array<string, mixed> $data
      */

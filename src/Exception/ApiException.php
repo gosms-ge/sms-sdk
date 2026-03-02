@@ -12,6 +12,9 @@ class ApiException extends GoSmsException
     /** @var string */
     private $errorMessage;
 
+    /** @var int|null */
+    private $retryAfter;
+
     /** @var array<int, class-string<self>> */
     private const ERROR_MAP = [
         100 => InvalidApiKeyException::class,
@@ -56,5 +59,15 @@ class ApiException extends GoSmsException
     public function getErrorMessage(): string
     {
         return $this->errorMessage;
+    }
+
+    public function getRetryAfter(): ?int
+    {
+        return $this->retryAfter;
+    }
+
+    public function setRetryAfter(?int $retryAfter): void
+    {
+        $this->retryAfter = $retryAfter;
     }
 }
