@@ -321,12 +321,20 @@ final class GoSmsClient
      * Iterate over every blacklist entry, fetching pages lazily until
      * nextCursor is empty. Takes the same filters as blacklistList().
      *
-     * Example (incremental sync):
+     * Example (incremental sync). An opt-out is per (number, short code), so
+     * key the local copy by both. Removing one short code's opt-out must not
+     * unblock a number that is still opted out for another short code:
      *
      *     foreach ($client->blacklistIterate(null, null, $lastUpdatedAt) as $item) {
-     *         $item->deleted ? $db->unblock($item->number) : $db->block($item->number);
+     *         $key = $item->number . '|' . ($item->destinationAddr ?? '');
+     *         if ($item->deleted) {
+     *             unset($optOuts[$key]);
+     *         } else {
+     *             $optOuts[$key] = $item;
+     *         }
      *         $lastUpdatedAt = $item->updatedAt;
      *     }
+     *     // A number is blocked anywhere if any (number, *) key remains.
      *
      * @param int|null $limit Page size per request, 1–500
      * @return \Generator<int, BlacklistListItem>
@@ -443,8 +451,16 @@ final class GoSmsClient
                 ));
             }
             $row = ['number' => $entry['number']];
-            if (isset($entry['destinationAddr'])) {
-                $row['destinationAddr'] = (string) $entry['destinationAddr'];
+            $destinationAddr = $entry['destinationAddr'] ?? null;
+            if ($destinationAddr !== null && !is_string($destinationAddr)) {
+                throw new \InvalidArgumentException(sprintf(
+                    'entries[%d]["destinationAddr"] must be a string or null, got %s',
+                    $i,
+                    is_object($destinationAddr) ? get_class($destinationAddr) : gettype($destinationAddr)
+                ));
+            }
+            if ($destinationAddr !== null) {
+                $row['destinationAddr'] = $destinationAddr;
             }
             $normalized[] = $row;
         }

@@ -426,6 +426,53 @@ class BlacklistTest extends TestCase
         $client->blacklistAdd(['995555123456', ['destinationAddr' => '4010']]);
     }
 
+    /**
+     * @dataProvider invalidDestinationAddrProvider
+     * @param mixed $destinationAddr
+     */
+    public function testAddRejectsNonStringDestinationAddr($destinationAddr, string $type): void
+    {
+        $client = $this->createClient([]);
+
+        try {
+            $client->blacklistAdd(['995555123456', ['number' => '995555654321', 'destinationAddr' => $destinationAddr]]);
+            $this->fail('Expected InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('entries[1]["destinationAddr"] must be a string or null, got ' . $type, $e->getMessage());
+        }
+        $this->assertCount(0, $this->mock->getRequests());
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function invalidDestinationAddrProvider(): array
+    {
+        return [
+            'array'    => [['4010'], 'array'],
+            'stdClass' => [new \stdClass(), 'stdClass'],
+            'int'      => [4010, 'integer'],
+            'bool'     => [true, 'boolean'],
+        ];
+    }
+
+    public function testRemoveRejectsNonStringDestinationAddr(): void
+    {
+        $client = $this->createClient([]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $client->blacklistRemove([['number' => '995555123456', 'destinationAddr' => ['x']]]);
+    }
+
+    public function testNullDestinationAddrIsOmitted(): void
+    {
+        $client = $this->createClient([[200, ['success' => true, 'results' => []]]]);
+
+        $client->blacklistAdd([['number' => '995555123456', 'destinationAddr' => null]]);
+
+        $this->assertSame(['entries' => [['number' => '995555123456']]], $this->jsonBody($this->lastRequest()));
+    }
+
     public function testAddPermissionDenied(): void
     {
         $client = $this->createClient([[400, [
