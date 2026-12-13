@@ -60,9 +60,17 @@ $baseUrl = getenv('GOSMS_SMOKE_BASE_URL') ?: null;
 $maxAttempts = 3;
 
 $http = new RecordingClient(Psr18ClientDiscovery::find());
-$client = $baseUrl !== null
-    ? new GoSmsClient($apiKey, $baseUrl, $http)
-    : new GoSmsClient($apiKey, 'https://api.gosms.ge', $http); // same as the SDK default
+if ($baseUrl === null) {
+    // Use the SDK's OWN default base URL, so a broken default fails the smoke test.
+    // We have to pass the HTTP client positionally after $baseUrl, and PHP 7.4 has no
+    // named arguments, so we pass the constructor's declared default value. That is
+    // exactly what PHP would use if the argument were omitted.
+    $baseUrl = (new \ReflectionParameter([GoSmsClient::class, '__construct'], 'baseUrl'))->getDefaultValue();
+    echo 'Base URL: SDK default (' . var_export($baseUrl, true) . ")\n";
+} else {
+    echo "Base URL: GOSMS_SMOKE_BASE_URL ($baseUrl)\n";
+}
+$client = new GoSmsClient($apiKey, $baseUrl, $http);
 
 $describe = static function () use ($http): string {
     $req = $http->lastRequest;
@@ -85,8 +93,10 @@ for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
     try {
         $response = $client->getBalance();
         echo "FAIL: getBalance() succeeded with an invalid key (balance=" . var_export($response->balance ?? null, true) . ")\n";
-        echo '  ' . $describe() . "\n";
-        exit(1);
+        // Older SDK versions (e.g. v1.0.0) return a model for an error status without an
+        // errorCode, so check the recorded status: 5xx is retryable, anything else is not.
+        $status = $http->lastResponse ? $http->lastResponse->getStatusCode() : 0;
+        $retryable = $status >= 500;
     } catch (ApiException $e) {
         if ($e->getErrorCode() === 100) {
             echo "PASS: API returned errorCode 100 ({$e->getErrorMessage()})\n";
