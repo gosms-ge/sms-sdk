@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace GoSmsGe\SmsSDK;
 
 use GoSmsGe\SmsSDK\Exception\ApiException;
+use GoSmsGe\SmsSDK\Exception\HttpException;
 use GoSmsGe\SmsSDK\Exception\NetworkException;
 use GoSmsGe\SmsSDK\HttpClient\HttpClientFactory;
 use GoSmsGe\SmsSDK\Response\BalanceResponse;
@@ -226,8 +227,9 @@ final class GoSmsClient
      * Execute the HTTP request, decode the JSON response, and handle errors.
      *
      * @return array{data: array<string, mixed>, headers: array<string, string|null>}
-     * @throws ApiException When the API returns an errorCode
-     * @throws NetworkException On transport or JSON decode failure
+     * @throws ApiException When the API returns an errorCode (any HTTP status)
+     * @throws HttpException On a non-2xx status without an errorCode, or a body that is not a JSON object
+     * @throws NetworkException On transport failure
      */
     private function send(RequestInterface $request): array
     {
@@ -239,12 +241,7 @@ final class GoSmsClient
 
         $body = (string) $response->getBody();
         $data = json_decode($body, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new NetworkException(
-                'Invalid JSON response from API: ' . json_last_error_msg()
-            );
-        }
+        $jsonError = json_last_error() !== JSON_ERROR_NONE ? json_last_error_msg() : null;
 
         $headers = [
             'X-RateLimit-Limit'     => $response->getHeaderLine('X-RateLimit-Limit') ?: null,
@@ -252,7 +249,7 @@ final class GoSmsClient
             'Retry-After'           => $response->getHeaderLine('Retry-After') ?: null,
         ];
 
-        if (isset($data['errorCode'])) {
+        if (is_array($data) && isset($data['errorCode'])) {
             $exception = ApiException::fromErrorCode(
                 (int) $data['errorCode'],
                 (string) ($data['message'] ?? 'Unknown error')
@@ -263,6 +260,71 @@ final class GoSmsClient
             throw $exception;
         }
 
+        $status = $response->getStatusCode();
+        if ($status < 200 || $status >= 300) {
+            throw $this->httpException($request, $response->getReasonPhrase(), $status, $body, sprintf(
+                'HTTP %d %s without a GoSMS error code',
+                $status,
+                $response->getReasonPhrase()
+            ));
+        }
+
+        if ($jsonError !== null) {
+            throw $this->httpException($request, $response->getReasonPhrase(), $status, $body,
+                'Invalid JSON response from API: ' . $jsonError);
+        }
+
+        // json_decode(..., true) returns an array for both objects and lists, so
+        // check that the body really is a JSON object: `[]` or `[42]` must not
+        // turn into a zero-filled model. (array_is_list() needs PHP 8.1 and
+        // would also reject an object like {"0": 1}.)
+        if (!is_array($data) || substr(ltrim($body), 0, 1) !== '{') {
+            throw $this->httpException($request, $response->getReasonPhrase(), $status, $body,
+                'Invalid JSON response from API: expected an object');
+        }
+
         return ['data' => $data, 'headers' => $headers];
+    }
+
+    private function httpException(
+        RequestInterface $request,
+        string $reasonPhrase,
+        int $status,
+        string $body,
+        string $message
+    ): HttpException {
+        $uri = $this->maskApiKey((string) $request->getUri());
+
+        // Mask before HttpException truncates the body, so a key cut in half can't leak.
+        return new HttpException(
+            $this->maskApiKey(sprintf('%s (%s %s)', $message, $request->getMethod(), $uri)),
+            $status,
+            $reasonPhrase,
+            $this->maskApiKey($body)
+        );
+    }
+
+    /**
+     * Replace the API key in its raw, URL-encoded and JSON-escaped forms with "***".
+     */
+    private function maskApiKey(string $text): string
+    {
+        $apiKey = $this->config->getApiKey();
+        $forms = [
+            urlencode($apiKey),
+            rawurlencode($apiKey),
+            substr((string) json_encode($apiKey), 1, -1),
+            substr((string) json_encode($apiKey, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1),
+            $apiKey,
+        ];
+        $forms = array_values(array_unique(array_filter($forms, static function (string $form): bool {
+            return $form !== '';
+        })));
+        // Longest first, so a shorter form never leaves part of a longer one behind.
+        usort($forms, static function (string $a, string $b): int {
+            return strlen($b) - strlen($a);
+        });
+
+        return str_replace($forms, '***', $text);
     }
 }
