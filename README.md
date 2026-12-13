@@ -177,8 +177,10 @@ rule `sendSms()` / `sendBulkSms()` apply. Max 1000 numbers per call.
 
 #### List / sync
 
-The list endpoint is a change feed ordered by `updatedAt`. Removed entries stay in
-the feed with `deleted = true`, so you can keep a local copy in sync.
+The list endpoint is a change feed ordered by `updatedAt`. Without `updatedSince`
+it returns current entries only (a snapshot); with `updatedSince` it returns entries
+changed at or after that time, including removed ones (`deleted = true`), so you can
+keep a local copy in sync. The bound is inclusive.
 
 ```php
 // One page

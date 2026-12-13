@@ -18,7 +18,7 @@ final class BlacklistListItem
     /** @var string Pass the last seen value as `updatedSince` to start the next sync */
     public $updatedAt;
 
-    /** @var bool True when the entry was removed (removed entries stay in the feed) */
+    /** @var bool True when the entry was removed (only returned when updatedSince is set) */
     public $deleted;
 
     /**

@@ -248,8 +248,9 @@ final class GoSmsClient
     /**
      * Fetch one page of the blacklist change feed (for syncing a local copy).
      *
-     * Entries are ordered by updatedAt, then id. Removed entries stay in the
-     * feed with deleted=true. Follow nextCursor until it is empty (or use
+     * Entries are ordered by updatedAt, then id. Without $updatedSince only
+     * current entries are returned; with it, entries changed at or after that
+     * time, including removed ones (deleted=true). The bound is inclusive. Follow nextCursor until it is empty (or use
      * blacklistIterate()); start the next sync from the last seen updatedAt.
      *
      * $destinationAddr is tri-state:
