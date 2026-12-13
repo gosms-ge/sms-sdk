@@ -153,6 +153,7 @@ All API errors throw specific exceptions that extend `ApiException`:
 
 ```php
 use GoSmsGe\SmsSDK\Exception\ApiException;
+use GoSmsGe\SmsSDK\Exception\HttpException;
 use GoSmsGe\SmsSDK\Exception\InsufficientBalanceException;
 use GoSmsGe\SmsSDK\Exception\InvalidPhoneException;
 use GoSmsGe\SmsSDK\Exception\NetworkException;
@@ -167,10 +168,21 @@ try {
     // Catch-all for any API error
     echo $e->getErrorCode();    // int (100-113)
     echo $e->getErrorMessage(); // string
+} catch (HttpException $e) {
+    // The server answered without a GoSMS error code: e.g. 404 (wrong URL),
+    // 502/503 from a proxy, or a body that is not JSON
+    echo $e->getStatusCode();   // int, e.g. 404
+    echo $e->getReasonPhrase(); // "Not Found"
+    echo $e->getResponseBody(); // raw body, truncated to 500 bytes
+    $e->isRetryable();          // true for 5xx and 429
 } catch (NetworkException $e) {
-    // Transport failure or invalid JSON response
+    // Transport failure (connection refused, DNS, timeout)
 }
 ```
+
+`HttpException` extends `NetworkException`, so an existing `catch (NetworkException $e)` still catches it.
+Catch it first if you need the status code. Any response that carries an `errorCode` always throws the
+matching `ApiException` subclass, whatever its HTTP status.
 
 ### Rate Limit Errors
 

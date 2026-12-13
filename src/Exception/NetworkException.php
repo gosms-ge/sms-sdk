@@ -4,6 +4,6 @@ declare(strict_types=1);
 
 namespace GoSmsGe\SmsSDK\Exception;
 
-final class NetworkException extends GoSmsException
+class NetworkException extends GoSmsException
 {
 }

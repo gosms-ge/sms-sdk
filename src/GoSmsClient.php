@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace GoSmsGe\SmsSDK;
 
 use GoSmsGe\SmsSDK\Exception\ApiException;
+use GoSmsGe\SmsSDK\Exception\HttpException;
 use GoSmsGe\SmsSDK\Exception\NetworkException;
 use GoSmsGe\SmsSDK\HttpClient\HttpClientFactory;
 use GoSmsGe\SmsSDK\Response\BalanceResponse;
@@ -226,8 +227,9 @@ final class GoSmsClient
      * Execute the HTTP request, decode the JSON response, and handle errors.
      *
      * @return array{data: array<string, mixed>, headers: array<string, string|null>}
-     * @throws ApiException When the API returns an errorCode
-     * @throws NetworkException On transport or JSON decode failure
+     * @throws ApiException When the API returns an errorCode (any HTTP status)
+     * @throws HttpException On a non-2xx status without an errorCode, or a body that is not a JSON object
+     * @throws NetworkException On transport failure
      */
     private function send(RequestInterface $request): array
     {
@@ -239,12 +241,7 @@ final class GoSmsClient
 
         $body = (string) $response->getBody();
         $data = json_decode($body, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new NetworkException(
-                'Invalid JSON response from API: ' . json_last_error_msg()
-            );
-        }
+        $jsonError = json_last_error() !== JSON_ERROR_NONE ? json_last_error_msg() : null;
 
         $headers = [
             'X-RateLimit-Limit'     => $response->getHeaderLine('X-RateLimit-Limit') ?: null,
@@ -252,7 +249,7 @@ final class GoSmsClient
             'Retry-After'           => $response->getHeaderLine('Retry-After') ?: null,
         ];
 
-        if (isset($data['errorCode'])) {
+        if (is_array($data) && isset($data['errorCode'])) {
             $exception = ApiException::fromErrorCode(
                 (int) $data['errorCode'],
                 (string) ($data['message'] ?? 'Unknown error')
@@ -263,6 +260,47 @@ final class GoSmsClient
             throw $exception;
         }
 
+        $status = $response->getStatusCode();
+        if ($status < 200 || $status >= 300) {
+            throw $this->httpException($request, $response->getReasonPhrase(), $status, $body, sprintf(
+                'HTTP %d %s without a GoSMS error code',
+                $status,
+                $response->getReasonPhrase()
+            ));
+        }
+
+        if ($jsonError !== null) {
+            throw $this->httpException($request, $response->getReasonPhrase(), $status, $body,
+                'Invalid JSON response from API: ' . $jsonError);
+        }
+
+        if (!is_array($data)) {
+            throw $this->httpException($request, $response->getReasonPhrase(), $status, $body,
+                'Invalid JSON response from API: expected an object');
+        }
+
         return ['data' => $data, 'headers' => $headers];
+    }
+
+    private function httpException(
+        RequestInterface $request,
+        string $reasonPhrase,
+        int $status,
+        string $body,
+        string $message
+    ): HttpException {
+        $apiKey = $this->config->getApiKey();
+        $uri = str_replace(
+            [urlencode($apiKey), rawurlencode($apiKey), $apiKey],
+            '***',
+            (string) $request->getUri()
+        );
+
+        return new HttpException(
+            sprintf('%s (%s %s)', $message, $request->getMethod(), $uri),
+            $status,
+            $reasonPhrase,
+            str_replace($apiKey, '***', $body)
+        );
     }
 }
