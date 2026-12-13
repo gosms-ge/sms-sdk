@@ -31,6 +31,9 @@ class ApiException extends GoSmsException
         111 => OtpExpiredException::class,
         112 => OtpAlreadyUsedException::class,
         113 => InvalidNoSmsNumberException::class,
+        117 => BlacklistDeleteLimitException::class,
+        118 => ServiceUnavailableException::class,
+        119 => PermissionDeniedException::class,
     ];
 
     public function __construct(int $errorCode, string $errorMessage)
