@@ -196,13 +196,28 @@ $page->items;      // BlacklistListItem[]: number, destinationAddr, createdAt, u
 $page->nextCursor; // '' on the last page
 $page->hasMore();  // bool
 
-// All pages, fetched lazily
+// All pages, fetched lazily. An opt-out belongs to a (number, short code) pair,
+// so key your local copy by both. Removing one short code's opt-out must not
+// unblock a number that is still opted out for another short code.
 foreach ($client->blacklistIterate(null, null, $lastUpdatedAt) as $item) {
+    $key = $item->number . '|' . ($item->destinationAddr ?? ''); // '' = no short code
     if ($item->deleted) {
-        // number was removed from the blacklist
+        unset($optOuts[$key]);   // only this (number, short code) opt-out was removed
+    } else {
+        $optOuts[$key] = $item;
     }
     $lastUpdatedAt = $item->updatedAt; // start the next sync from here
 }
+
+// "Is this number blocked for any short code?" (the rule sendSms() applies)
+$isBlockedAnywhere = function (string $number) use ($optOuts): bool {
+    foreach ($optOuts as $item) {
+        if ($item->number === $number) {
+            return true;
+        }
+    }
+    return false;
+};
 ```
 
 #### Add numbers
