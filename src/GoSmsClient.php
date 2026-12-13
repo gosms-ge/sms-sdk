@@ -27,6 +27,12 @@ use Psr\Http\Message\StreamFactoryInterface;
 
 final class GoSmsClient
 {
+    /**
+     * SDK version, sent in the User-Agent header.
+     * Must be bumped to match the git tag before every release (Packagist versions come from tags).
+     */
+    public const VERSION = '1.1.0';
+
     /** Max numbers per blacklistCheck() call */
     public const BLACKLIST_CHECK_MAX = 1000;
 
@@ -509,6 +515,14 @@ final class GoSmsClient
     }
 
     /**
+     * The User-Agent sent with every request, e.g. "gosms-php-sdk/1.1.0 php/8.3.4".
+     */
+    public static function userAgent(): string
+    {
+        return 'gosms-php-sdk/' . self::VERSION . ' php/' . PHP_VERSION;
+    }
+
+    /**
      * Execute the HTTP request, decode the JSON response, and handle errors.
      *
      * @return array{data: array<string, mixed>, headers: array<string, string|null>}
@@ -517,6 +531,12 @@ final class GoSmsClient
      */
     private function send(RequestInterface $request): array
     {
+        // Identify the SDK, unless the request already carries a User-Agent
+        // (e.g. one set by a custom request factory).
+        if (!$request->hasHeader('User-Agent')) {
+            $request = $request->withHeader('User-Agent', self::userAgent());
+        }
+
         try {
             $response = $this->httpClient->sendRequest($request);
         } catch (ClientExceptionInterface $e) {

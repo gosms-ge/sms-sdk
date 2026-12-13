@@ -9,8 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Planned as **1.1.0**.
 
+> **Releasing:** bump `GoSmsClient::VERSION` to the new version before creating the git tag.
+
 ### Added
 
+- **SDK User-Agent**: every request now sends `User-Agent: gosms-php-sdk/<version> php/<PHP_VERSION>` (e.g. `gosms-php-sdk/1.1.0 php/8.3.4`), unless the request already has one. The version is the new `GoSmsClient::VERSION` constant.
 - **Blacklist (opt-out) API**: `blacklistCheck()`, `blacklistList()`, `blacklistAdd()` and `blacklistRemove()` for `/api/public/blacklist`, plus `blacklistIterate()`, a generator that follows `nextCursor` across all pages. These endpoints authenticate with the `X-Api-Key` header only (the key is never sent in the body or query).
 - **Blacklist response classes** (`GoSmsGe\SmsSDK\Response`): `BlacklistCheckResponse`, `BlacklistCheckResult`, `BlacklistListResponse`, `BlacklistListItem`, `BlacklistWriteResponse`, `BlacklistEntryResult` (with `STATUS_*` constants).
 - **New exceptions**: `BlacklistDeleteLimitException` (117), `ServiceUnavailableException` (118, retryable), `PermissionDeniedException` (119).

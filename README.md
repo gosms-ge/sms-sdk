@@ -305,6 +305,10 @@ try {
 | 118 | `ServiceUnavailableException` | Too many requests or temporarily unavailable — retry later |
 | 119 | `PermissionDeniedException` | API key lacks the required blacklist permission |
 
+## User-Agent
+
+Every request sends `User-Agent: gosms-php-sdk/<version> php/<PHP_VERSION>` (see `GoSmsClient::VERSION`) so GoSMS can see which SDK version you use.
+
 ## Custom HTTP Client
 
 The SDK auto-detects your installed PSR-18 HTTP client. To provide a custom one:

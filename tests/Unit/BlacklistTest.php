@@ -81,6 +81,56 @@ class BlacklistTest extends TestCase
         $this->assertStringNotContainsString(self::API_KEY, (string) $request->getBody());
     }
 
+    // ── User-Agent ───────────────────────────────────────
+
+    public function testUserAgentOnOldEndpointAndBlacklistEndpoint(): void
+    {
+        $client = $this->createClient([
+            [200, ['success' => true, 'balance' => 10]],
+            [200, ['success' => true, 'results' => []]],
+        ]);
+
+        $client->getBalance();
+        $client->blacklistCheck(['995555123456']);
+
+        $expected = 'gosms-php-sdk/' . GoSmsClient::VERSION . ' php/' . PHP_VERSION;
+        $this->assertSame($expected, GoSmsClient::userAgent());
+        $this->assertMatchesRegularExpression('#^gosms-php-sdk/\d+\.\d+\.\d+ php/\d+\.\d+\.\d+#', $expected);
+
+        $requests = $this->mock->getRequests();
+        $this->assertCount(2, $requests);
+        $this->assertSame('/api/sms-balance', $requests[0]->getUri()->getPath());
+        $this->assertSame([$expected], $requests[0]->getHeader('User-Agent'));
+        $this->assertSame('/api/public/blacklist/check', $requests[1]->getUri()->getPath());
+        $this->assertSame([$expected], $requests[1]->getHeader('User-Agent'));
+    }
+
+    public function testUserAgentFromRequestFactoryIsNotOverridden(): void
+    {
+        $this->mock = new MockClient();
+        $this->mock->addResponse(new Response(200, [], (string) json_encode(['success' => true, 'balance' => 1])));
+        $factory = new Psr17Factory();
+        $requestFactory = new class($factory) implements \Psr\Http\Message\RequestFactoryInterface {
+            /** @var Psr17Factory */
+            private $inner;
+
+            public function __construct(Psr17Factory $inner)
+            {
+                $this->inner = $inner;
+            }
+
+            public function createRequest(string $method, $uri): RequestInterface
+            {
+                return $this->inner->createRequest($method, $uri)->withHeader('User-Agent', 'my-app/2.0');
+            }
+        };
+        $client = new GoSmsClient(self::API_KEY, 'https://api.gosms.ge', $this->mock, $requestFactory, $factory);
+
+        $client->getBalance();
+
+        $this->assertSame('my-app/2.0', $this->lastRequest()->getHeaderLine('User-Agent'));
+    }
+
     // ── blacklistCheck ───────────────────────────────────
 
     public function testCheckSendsNumbersWithKeyOnlyInHeader(): void
