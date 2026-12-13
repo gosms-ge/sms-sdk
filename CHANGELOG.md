@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Planned as **1.1.0**.
-
 > **Releasing:** bump `GoSmsClient::VERSION` to the new version before creating the git tag.
+
+## [1.1.0] - 2026-12-13
 
 ### Added
 
@@ -29,3 +29,6 @@ Planned as **1.1.0**.
 ### Changed
 
 - Internal `send()` method now extracts rate limit headers from HTTP responses (no public API impact for non-OTP methods).
+
+[Unreleased]: https://github.com/gosms-ge/sms-sdk/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gosms-ge/sms-sdk/compare/v1.0.0...v1.1.0
