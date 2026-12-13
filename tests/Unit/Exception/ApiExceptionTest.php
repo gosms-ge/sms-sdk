@@ -6,6 +6,7 @@ namespace GoSmsGe\SmsSDK\Tests\Unit\Exception;
 
 use GoSmsGe\SmsSDK\Exception\AccountLockedException;
 use GoSmsGe\SmsSDK\Exception\ApiException;
+use GoSmsGe\SmsSDK\Exception\BlacklistDeleteLimitException;
 use GoSmsGe\SmsSDK\Exception\InsufficientBalanceException;
 use GoSmsGe\SmsSDK\Exception\InvalidApiKeyException;
 use GoSmsGe\SmsSDK\Exception\InvalidNoSmsNumberException;
@@ -17,7 +18,9 @@ use GoSmsGe\SmsSDK\Exception\NotConfiguredException;
 use GoSmsGe\SmsSDK\Exception\OtpAlreadyUsedException;
 use GoSmsGe\SmsSDK\Exception\OtpExpiredException;
 use GoSmsGe\SmsSDK\Exception\OtpFailedException;
+use GoSmsGe\SmsSDK\Exception\PermissionDeniedException;
 use GoSmsGe\SmsSDK\Exception\SenderExistsException;
+use GoSmsGe\SmsSDK\Exception\ServiceUnavailableException;
 use GoSmsGe\SmsSDK\Exception\TooManyRequestsException;
 use PHPUnit\Framework\TestCase;
 
@@ -56,6 +59,9 @@ class ApiExceptionTest extends TestCase
             'OTP expired (111)'              => [111, OtpExpiredException::class],
             'OTP already used (112)'         => [112, OtpAlreadyUsedException::class],
             'Invalid noSmsNumber (113)'      => [113, InvalidNoSmsNumberException::class],
+            'Blacklist delete limit (117)'   => [117, BlacklistDeleteLimitException::class],
+            'Service unavailable (118)'      => [118, ServiceUnavailableException::class],
+            'Permission denied (119)'        => [119, PermissionDeniedException::class],
         ];
     }
 

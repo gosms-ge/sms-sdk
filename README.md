@@ -147,7 +147,99 @@ $response = $client->createSender('NewBrand');
 $response->success; // true
 ```
 
+### Blacklist (Opt-Out List)
+
+Manage your organization's blacklist — numbers that opted out of your SMS.
+
+> **Authentication:** unlike the other endpoints, the blacklist endpoints take the
+> API key **only** in the `X-Api-Key` header. The SDK does this for you; it never
+> sends `api_key` in the body or query for these methods. Your API key also needs
+> the blacklist **read** / **write** / **delete** permission (error `119` otherwise).
+
+#### Check numbers
+
+```php
+$response = $client->blacklistCheck(['995555123456', '555000111']);
+
+foreach ($response->results as $r) {
+    $r->input;   // number as you sent it
+    $r->number;  // normalized number (null when invalid)
+    $r->blocked; // true = opted out, SMS would be blocked
+    $r->invalid; // true = not a valid phone number
+}
+
+// Only opt-outs for one short code
+$response = $client->blacklistCheck(['995555123456'], '4010');
+```
+
+Without a short code, an opt-out for *any* short code blocks the number — the same
+rule `sendSms()` / `sendBulkSms()` apply. Max 1000 numbers per call.
+
+#### List / sync
+
+The list endpoint is a change feed ordered by `updatedAt`. Removed entries stay in
+the feed with `deleted = true`, so you can keep a local copy in sync.
+
+```php
+// One page
+$page = $client->blacklistList(
+    null,                    // destinationAddr: null = all, '' = only entries WITHOUT a short code, '4010' = that short code
+    null,                    // number prefix
+    '2026-12-01T00:00:00Z',  // updatedSince (RFC 3339, or an updatedAt value from this API)
+    null,                    // cursor (nextCursor from the previous page)
+    500                      // limit, 1-500 (default 100)
+);
+
+$page->items;      // BlacklistListItem[]: number, destinationAddr, createdAt, updatedAt, deleted
+$page->nextCursor; // '' on the last page
+$page->hasMore();  // bool
+
+// All pages, fetched lazily
+foreach ($client->blacklistIterate(null, null, $lastUpdatedAt) as $item) {
+    if ($item->deleted) {
+        // number was removed from the blacklist
+    }
+    $lastUpdatedAt = $item->updatedAt; // start the next sync from here
+}
+```
+
+#### Add numbers
+
+```php
+use GoSmsGe\SmsSDK\Response\BlacklistEntryResult;
+
+$response = $client->blacklistAdd([
+    '995555123456',                                            // all short codes
+    ['number' => '995555654321', 'destinationAddr' => '4010'], // one short code
+]);
+
+foreach ($response->results as $r) {
+    $r->status; // 'added' | 'exists' | 'invalid' (see BlacklistEntryResult::STATUS_*)
+    $r->error;  // reason when status is 'invalid'
+}
+```
+
+Max 1000 entries per call.
+
+#### Remove numbers
+
+> **Warning:** removing a number lets your SMS — including advertising — reach that
+> person again. Only remove numbers that have opted back in.
+
+```php
+$response = $client->blacklistRemove(['995555123456']);
+
+$response->results[0]->status; // 'removed' | 'not_found' | 'invalid'
+```
+
+Requires the **delete** permission, which only a GoSMS admin can enable for your key.
+Limits: 100 entries per call and 1000 removals per API key per day (Tbilisi time);
+over the daily limit the SDK throws `BlacklistDeleteLimitException` (code `117`).
+
 ## Error Handling
+
+Client-side validation errors (e.g. an empty number list, or more items than the
+API allows) throw `\InvalidArgumentException` before any request is sent.
 
 All API errors throw specific exceptions that extend `ApiException`:
 
@@ -165,7 +257,7 @@ try {
     // Handle bad phone number
 } catch (ApiException $e) {
     // Catch-all for any API error
-    echo $e->getErrorCode();    // int (100-113)
+    echo $e->getErrorCode();    // int (100-119)
     echo $e->getErrorMessage(); // string
 } catch (NetworkException $e) {
     // Transport failure or invalid JSON response
@@ -206,7 +298,10 @@ try {
 | 110 | `AccountLockedException` | Account locked (too many failed attempts) |
 | 111 | `OtpExpiredException` | OTP code expired |
 | 112 | `OtpAlreadyUsedException` | OTP code already used |
-| 113 | `InvalidNoSmsNumberException` | Invalid noSmsNumber parameter |
+| 113 | `InvalidNoSmsNumberException` | Invalid noSmsNumber / destinationAddr parameter |
+| 117 | `BlacklistDeleteLimitException` | Daily blacklist delete limit reached for this API key |
+| 118 | `ServiceUnavailableException` | Too many requests or temporarily unavailable — retry later |
+| 119 | `PermissionDeniedException` | API key lacks the required blacklist permission |
 
 ## Custom HTTP Client
 
