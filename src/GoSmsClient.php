@@ -274,7 +274,11 @@ final class GoSmsClient
                 'Invalid JSON response from API: ' . $jsonError);
         }
 
-        if (!is_array($data)) {
+        // json_decode(..., true) returns an array for both objects and lists, so
+        // check that the body really is a JSON object: `[]` or `[42]` must not
+        // turn into a zero-filled model. (array_is_list() needs PHP 8.1 and
+        // would also reject an object like {"0": 1}.)
+        if (!is_array($data) || substr(ltrim($body), 0, 1) !== '{') {
             throw $this->httpException($request, $response->getReasonPhrase(), $status, $body,
                 'Invalid JSON response from API: expected an object');
         }
@@ -289,18 +293,38 @@ final class GoSmsClient
         string $body,
         string $message
     ): HttpException {
-        $apiKey = $this->config->getApiKey();
-        $uri = str_replace(
-            [urlencode($apiKey), rawurlencode($apiKey), $apiKey],
-            '***',
-            (string) $request->getUri()
-        );
+        $uri = $this->maskApiKey((string) $request->getUri());
 
+        // Mask before HttpException truncates the body, so a key cut in half can't leak.
         return new HttpException(
-            sprintf('%s (%s %s)', $message, $request->getMethod(), $uri),
+            $this->maskApiKey(sprintf('%s (%s %s)', $message, $request->getMethod(), $uri)),
             $status,
             $reasonPhrase,
-            str_replace($apiKey, '***', $body)
+            $this->maskApiKey($body)
         );
+    }
+
+    /**
+     * Replace the API key in its raw, URL-encoded and JSON-escaped forms with "***".
+     */
+    private function maskApiKey(string $text): string
+    {
+        $apiKey = $this->config->getApiKey();
+        $forms = [
+            urlencode($apiKey),
+            rawurlencode($apiKey),
+            substr((string) json_encode($apiKey), 1, -1),
+            substr((string) json_encode($apiKey, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1),
+            $apiKey,
+        ];
+        $forms = array_values(array_unique(array_filter($forms, static function (string $form): bool {
+            return $form !== '';
+        })));
+        // Longest first, so a shorter form never leaves part of a longer one behind.
+        usort($forms, static function (string $a, string $b): int {
+            return strlen($b) - strlen($a);
+        });
+
+        return str_replace($forms, '***', $text);
     }
 }

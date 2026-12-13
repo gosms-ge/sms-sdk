@@ -75,6 +75,8 @@ class HttpErrorTest extends TestCase
             '500 JSON without errorCode' => [500, '{"message":"internal error"}', 'Internal Server Error', true],
             '200 invalid JSON'           => [200, '<html>502 Bad Gateway</html>', 'OK', false],
             '200 JSON scalar'            => [200, '42', 'OK', false],
+            '200 empty JSON list'        => [200, '[]', 'OK', false],
+            '200 JSON list'              => [200, '[42]', 'OK', false],
         ];
     }
 
@@ -95,6 +97,42 @@ class HttpErrorTest extends TestCase
         $this->assertStringNotContainsString(self::API_KEY, $e->getResponseBody());
         $this->assertStringStartsWith('echo *** x', $e->getResponseBody());
         $this->assertSame(HttpException::BODY_LIMIT + 3, strlen($e->getResponseBody()));
+    }
+
+    /**
+     * @dataProvider keyFormProvider
+     */
+    public function testApiKeyMaskedInEveryEncoding(string $form): void
+    {
+        $body = '{"echo":"' . $form . '"} ' . str_repeat('x', HttpException::BODY_LIMIT - 30) . $form;
+        $e = $this->captureHttpException($this->createClient(502, $body));
+
+        foreach (self::keyFormProvider() as [$leak]) {
+            $this->assertStringNotContainsString($leak, $e->getResponseBody());
+            $this->assertStringNotContainsString($leak, $e->getMessage());
+        }
+        $this->assertStringNotContainsString('secret-key', $e->getResponseBody(), 'no partial key after truncation');
+        $this->assertStringStartsWith('{"echo":"***"}', $e->getResponseBody());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function keyFormProvider(): array
+    {
+        return [
+            'raw'          => [self::API_KEY],                     // secret-key+/=
+            'urlencode'    => [urlencode(self::API_KEY)],          // secret-key%2B%2F%3D
+            'rawurlencode' => [rawurlencode(self::API_KEY)],
+            'json-escaped' => [substr((string) json_encode(self::API_KEY), 1, -1)], // secret-key+\/=
+        ];
+    }
+
+    public function testEmptyJsonObjectIsStillAccepted(): void
+    {
+        $response = $this->createClient(200, ' {}')->getBalance();
+
+        $this->assertFalse($response->success);
     }
 
     public function testErrorCodeStillMapsRegardlessOfStatus(): void
