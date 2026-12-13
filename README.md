@@ -258,6 +258,10 @@ The API accepts Georgian mobile numbers in two formats:
 - **Unicode:** 70 chars per segment, max 402 chars (6 segments)
 - Encoding is detected automatically by the API
 
+## Development
+
+Run the unit tests with `vendor/bin/phpunit`. Run the live smoke test with `scripts/smoke.sh source`. It makes one real `getBalance()` call with an invalid key and passes only on errorCode 100. `scripts/smoke.sh latest` or `scripts/smoke.sh 1.0.0` tests a Packagist release instead.
+
 ## License
 
 MIT

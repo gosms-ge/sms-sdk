@@ -1,0 +1,66 @@
+name: Live smoke test
+
+# One real getBalance() call to production with a deliberately invalid key; passes only
+# if the SDK surfaces errorCode 100. Needs no secrets and sends no SMS. See scripts/smoke.php.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Packagist version to test (e.g. 1.0.0); empty = latest'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Smoke (source)
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Install this checkout into a temp project and run the smoke test
+        run: scripts/smoke.sh source
+
+  published:
+    name: Smoke (Packagist)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Install from Packagist into a temp project and run the smoke test
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            target="$REF_NAME"        # the tag just pushed; smoke.sh retries ~10 min until Packagist has it
+          elif [ -n "$INPUT_VERSION" ]; then
+            target="$INPUT_VERSION"
+          else
+            target=latest
+          fi
+          echo "Testing gosms-ge/sms-sdk: $target"
+          scripts/smoke.sh "$target"
